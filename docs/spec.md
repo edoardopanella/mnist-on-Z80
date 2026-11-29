@@ -1,6 +1,6 @@
 # MNIST on Z80 — Specification
 
-This document is the contract between the parts of the project. The Python pipeline defines what the correct answer is; the C code on the Z80, in the emulator or on the board it is intended for, must reproduce it **bit for bit**. When this document and the code disagree, fix one of them so they agree again.
+This document is the contract between the parts of the project. The Python pipeline defines what the correct answer is; the C code on the Z80, in the emulator or on the board it is intended for, must reproduce it **bit for bit**.
 
 Sections 1–4 are **normative**: they define exactly what every implementation must compute and how files are laid out. So are the serial protocol (§5.5) and the live-view file (§5.6), which two programs must read the same way. The rest are implementation guides. How to install, build and run everything is in the [README](../README.md) and the [guide](guide.md).
 
