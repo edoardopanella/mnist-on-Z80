@@ -36,3 +36,6 @@ venv/
 
 # pdf
 *.pdf
+
+# hardware
+!hardware/test_T.bin
