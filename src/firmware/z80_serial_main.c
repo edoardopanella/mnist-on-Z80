@@ -56,7 +56,7 @@ __sfr __at 0x81 ACIA_DATA;
 
 #define ACIA_RESET   0x03           /* master reset */
 #define ACIA_CONFIG  0x16           /* clock / 64, 8N1, RTS low, no interrupts:
-                                       7.3728 MHz / 64 = 115,200 baud (Searle's crystal) */
+                                       3.6864 MHz / 64 = 57,600 baud (our board's oscillator) */
 #define ACIA_RX_FULL  0x01          /* status bit 0: a byte has arrived */
 #define ACIA_TX_EMPTY 0x02          /* status bit 1: ready to send (also needs CTS low) */
 

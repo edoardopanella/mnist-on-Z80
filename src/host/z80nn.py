@@ -45,7 +45,7 @@ class Z80NN:
 
         elif target == "board":
             import serial
-            self.port = serial.Serial(where, 115200,rtscts=True, timeout=5)
+            self.port = serial.Serial(where, 57600, rtscts=True, timeout=5)   # 3.6864 MHz clock / 64 (ACIA)
 
         else:
             raise ValueError("target must be 'local', 'emu' or 'board'")
