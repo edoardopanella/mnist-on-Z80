@@ -6,21 +6,25 @@ About 4 minutes, roughly 2 per section. No slides: lines in [brackets] say what 
 
 [Whiteboard: draw 784 → 32 → 10]
 
-Our network is small on purpose. It takes a 28 by 28 image, so 784 pixels, has one hidden layer of 32 neurons, and ten outputs, one per digit. We trained it in Python with PyTorch on MNIST, ten epochs, nothing exotic.
+**Our network is small on purpose**. It takes a 28 by 28 image, so 784 pixels, has one hidden layer of 32 neurons, and ten outputs, one per digit. We trained it in Python with PyTorch on MNIST, ten epochs, nothing exotic.
 
-The interesting part is what the Z80 cannot do. It has no multiplication instruction, no floating point, and our board has only 32 KB of RAM. So we made two choices.
+**The interesting part is what the Z80 cannot do**. It has no multiplication instruction, no floating point, and our board has only 32 KB of RAM. So we made two choices.
 
-The first is binarization: every pixel becomes 0 or 1, on if it is brighter than half. Almost all the work is in the first layer, about 25,000 weights. With pixels that are 0 or 1, "pixel times weight" becomes "add the weight if the pixel is on". So the biggest layer needs no multiplications at all.
+**The first is binarization**: every pixel becomes 0 or 1, on if it is brighter than half. Almost all the work is in the first layer, about 25,000 weights. With pixels that are 0 or 1, "pixel times weight" becomes "add the weight if the pixel is on". So the biggest layer needs no multiplications at all.
 
-The second is quantization. A float takes 4 bytes, so layer 1 alone would be about 100 KB, three times our RAM. We store every weight as an 8-bit integer instead: in each layer the largest weight becomes 127, and all the others are scaled by the same factor and rounded. Now all the weights take about 25 KB, and they fit.
+**The second is quantization**. A float takes 4 bytes, so layer 1 alone would be about 100 KB, three times our RAM. We store every weight as an 8-bit integer instead: in each layer the largest weight becomes 127, and all the others are scaled by the same factor and rounded. Now all the weights take about 25 KB, and they fit.
+
+**Where do the weights go?**
+Right after training, we save all of the quantized weights so that they can be used and loaded in the later steps.
+
 
 (Se c'è tempo: qui la versione precisa alla lavagna, sezione 1b, al posto del paragrafo seguente. Sennò tienila per le domande, che quasi sicuramente farà.)
 
 [Whiteboard: × 0.0488 ≈ × 204,643 / 2²²]
 
-There is one catch. Layer 1 produces big sums, but layer 2 expects small values, so in between we have to scale them back to 0–127. That means multiplying by 0.0488, a decimal number. We replace it with an integer multiplication followed by a shift, which only moves bits. Same result, integers only.
+**There is one catch**. Layer 1 produces big sums, but layer 2 expects small values, so in between we have to scale them back to 0–127. That means multiplying by 0.0488, a decimal number. We replace it with an integer multiplication followed by a shift, which only moves bits. Same result, integers only.
 
-And the accuracy barely moved: 96.01% for the float network, 95.96% for the integer one, and they give the same answer on 99.67% of the test images.
+**And the accuracy barely moved**: 96.01% for the float network, 95.96% for the integer one, and they give the same answer on 99.67% of the test images.
 
 ## 1b. On the whiteboard: how every number is scaled (2–3 min more)
 
@@ -92,17 +96,21 @@ Scales: s1 = max|W1| / 127 = 0.0101, s2 = max|W2| / 127 = 0.0111, s_h = h_max / 
 
 [Point at the board: the EEPROM and the RAM chip]
 
-Now, how does the Z80 run this? It has no operating system, and the 32KB of ROM and RAM can't fit the intepreters for python or pytorch. We wrote the engine in C and compiled it for the Z80 with z88dk, the z80 developer kit for C and assembly. The firmware is about 4 KB and sits in this ROM. The weights are not in the ROM: the laptop sends them into this RAM when the board starts (but federico will explain that later), so retraining does not mean reprogramming the chip.
+**Now, how does the Z80 run this?** It has no operating system, and the 32KB of ROM and RAM can't fit the intepreters for python or pytorch. We wrote the engine in C and compiled it for the Z80 with z88dk, the z80 developer kit for C and assembly. The firmware is about 4 KB and sits in this ROM. The weights are not in the ROM: the laptop sends them into this RAM when the board starts (but federico will explain that later), so retraining does not mean reprogramming the chip.
+
+The C engine never sees a decimal number. The weights it receives are the integer ones from the table: they were quantized once, in Python, right after training. The only thing the Z80 computes for each image is the rescaling of the hidden values, h_q. (Pipeline: train.py addestra in float → quantize.py quantizza una volta → export.py scrive weights.bin → il laptop lo carica nella RAM. Anche la binarizzazione dell'immagine la fa il laptop, prima di inviarla.)
 
 [Whiteboard: 1. add  2. rescale  3. multiply-add, argmax]
 
-For each digit the engine does three things.
+**For each digit the engine does three things.**
 
-One: for each of the 32 hidden neurons, it goes through the 784 pixels and adds the weight of every lit pixel. A typical digit has about 105 lit pixels, so that is around 3,400 additions.
+**One**: for each of the 32 hidden neurons, it goes through the 784 pixels and adds the weight of every lit pixel. A typical digit has about 105 lit pixels, so that is around 3,400 additions.
 
-Two: it rescales the 32 results with the multiply-and-shift I just showed you.
+**Two**: it **rescales** the 32 results with the multiply-and-shift I just showed you.
 
-Three: it computes the ten output scores. Here we really need multiplications, 320 of them. The compiler turns each one into a call to a small routine that multiplies with shifts and additions, like long multiplication on paper. It is slow, but these are about 350 multiplications against 25,000 pixel checks, so we accepted it. The answer is just the output with the highest score.
+**Three**: it computes the ten output scores. Here we really need multiplications, 320 of them. The compiler turns each one into a call to a small routine that multiplies with shifts and additions, like long multiplication on paper. It is slow, but these are about 350 multiplications against 25,000 pixel checks, so we accepted it. The answer is just the output with the highest score.
+
+
 
 How do we know it is correct? We wrote the same integer network in Python and compared. On 105 test cases, in the emulator (and on this board), the Z80 gives exactly the same results, not just the final digit but every value in between.
 
@@ -127,3 +135,66 @@ One digit takes about 4.6 million clock cycles. On this board, at 3.69 MHz, that
 - **Cycles:** 4.1 to 5.5 million on 100 test digits.
 - **Why does the report say 7.37 MHz and 0.6 s?** It was written before the board was built. We mounted a 3.69 MHz oscillator, so the board runs at half that speed (about 1.25 s per digit) and the serial line at 57,600 baud. The firmware did not change: it does not depend on the clock. (Il report dice anche ROM da 8 KB: la nostra EEPROM AT28C256 è da 32 KB.)
 - **Test cases:** 100 MNIST images and 5 edge cases (all black, all white, only the first pixel, only the last pixel, and the image that pushes one hidden neuron to 6,965), passing in the emulator and on the board.
+
+
+
+Schema per me e per le domande: cosa calcola lo Z80, passo per passo, con i bit.)
+
+```
+x                784 pixels, 0 or 1 (1 bit used, 8 stored)
+  │
+  │  LAYER 1, for each of 32 neurons:
+  │    acc1 = b1q                    b1q: 32 bits
+  │    for each lit pixel:
+  │      acc1 = acc1 + W1q           W1q: 8 bits (signed) → widened to 32, added byte by byte
+  ▼
+acc1             32 values, 32 bits (−7,275 … 6,965)
+  │
+  │  ReLU:      max(acc1, 0)                          32 bits
+  │  RESCALE:   (acc1 × M0 + 2²¹) >> 22               M0: 32 bits, product: 32 bits
+  │  CAP:       min(…, 127)
+  ▼
+h_q              32 values, 8 bits (unsigned, 0 … 127)
+  │
+  │  LAYER 2, for each of 10 outputs:
+  │    acc2 = b2q                    b2q: 32 bits
+  │    for each of the 32 h_q:
+  │      p = W2q × h_q               W2q: 8 bits × h_q: 8 bits → p: 16 bits (≤ 16,129)
+  │      acc2 = acc2 + p             p widened to 32
+  ▼
+acc2             10 scores, 32 bits (−92,149 … 53,277 worst case)
+  │
+  │  ARGMAX: index of the largest score
+  ▼
+digit            0 … 9
+```
+
+**First layer** (for each of the 32 neurons)
+- acc1 **starts at** b1q (32 bits): the bias is the starting value of the sum, not added at the end.
+- 784 checks: is the pixel lit? 784 × 32 = 25,088 checks in total.
+- Only for lit pixels: acc1 += W1q, an 8-bit weight added into the 32-bit sum. About 105 lit pixels per image, so about 3,400 additions in total, not 25,088.
+- → acc1 (32 bits) → ReLU(acc1)
+
+**Between the layers** (rescale)
+- (ReLU(acc1) · M0 + 2²¹) >> 22, computed in **32 bits**
+- → capped at 127 → **h_q, 8 bits** (0 to 127). Only the intermediate result is 32-bit.
+
+**Second layer** (for each of the 10 outputs)
+- acc2 **starts at** b2q (32 bits).
+- 32 products: W2q (8 bits) × h_q (8 bits) = a **16-bit** result, at most 127 × 127 = 16,129. 10 × 32 = 320 products in total.
+- Each product is added into the 32-bit sum.
+- → acc2 (32 bits)
+
+**Output**
+- digit = argmax(acc2): the largest of the 10 scores.
+
+| Value | Bits |
+|---|---|
+| x (pixels) | 1 used (0 or 1), stored in 8 |
+| W1q, W2q | 8, signed |
+| b1q, b2q, acc1, acc2 | 32 |
+| acc1 · M0 (rescale) | 32 |
+| h_q | 8, unsigned (0–127) |
+| W2q × h_q (product) | 16 |
+
+(Perché 32 bit per somme e bias: acc2 nel caso peggiore va da −92,149 a 53,277, oltre i 16 bit (±32,767); acc1 da solo starebbe in 16 bit, da −7,275 a 6,965, ma poi va moltiplicato per M0. I bias vivono dentro la somma, nella sua unità: 42 bias × 4 byte = 168 byte. Lo Z80 somma 32 bit un byte alla volta con il riporto, ADD e poi ADC: lo genera il compilatore, senza chiamate di libreria.)
