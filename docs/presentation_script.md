@@ -43,7 +43,13 @@ The idea is always the same: every real number r is written as a scale times an 
 
 **ReLU.** It works directly on the integer, max(acc1, 0), because dividing by a positive scale does not change the sign. (ReLU(a / s1) = ReLU(a) / s1 se s1 > 0.)
 
-**Hidden values h.** These are not weights, they are what the neurons produce, so we cannot read their range from the model: we measured it. We passed the whole training set through layer 1 and took the largest hidden value, h_max = 26.3. Its scale is s_h = h_max / 127 = 0.207. (Si chiama calibrazione. Training set e non test set, così il test resta mai visto.) We want h_q = round(h / s_h). Since h = s1 · acc1, that is h_q = round(acc1 · s1 / s_h) = round(acc1 · M), with M = s1 / s_h = 0.0488. The result is capped at 127, in case a new image goes beyond h_max. (h_q sta tra 0 e 127, mai negativo per la ReLU. 127 e non 255: così ogni prodotto del layer 2 sta in 16 bit, 127 × 127 = 16,129.)
+**Hidden values h.** The hidden values must be 8-bit too, but for a different reason than the weights. The weights are 8-bit to fit in memory. There are only 32 hidden values, so memory is not the issue: they are 8-bit so that layer 2 multiplies 8 bits by 8 bits, and every product fits in 16 bits, at most 127 × 127 = 16,129. (acc1 è già un intero, ma grande: fino a 6,965. Usarlo direttamente vorrebbe dire moltiplicazioni a 32 bit, molto più lente sullo Z80.)
+
+To put h on 8 bits we need its scale, and for that we need its range. For the weights the range is easy: they are fixed numbers in the model, we just take the largest. The hidden values are not written anywhere: they depend on the image, so we can only see their range by running images through the network. That is calibration. We passed the whole training set through layer 1, forward only, and took the largest hidden value, h_max = 26.3. Its scale is s_h = h_max / 127 = 0.207. (Non è addestramento: nessun peso cambia, è solo una misura. Training set e non test set, così il test resta mai visto.)
+
+(Se chiede perché non il massimo teorico: esiste, 6,965 × s1 ≈ 70.4, quando sono accesi tutti i pixel con peso positivo. Ma le cifre vere non ci arrivano mai: il passo sarebbe 0.55 invece di 0.207, circa 2.7 volte più grossolano, e gran parte dei valori 0–127 resterebbe inutilizzata.)
+
+We want h_q = round(h / s_h). Since h = s1 · acc1, that is h_q = round(acc1 · s1 / s_h) = round(acc1 · M), with M = s1 / s_h = 0.0488. The result is capped at 127, in case a new image goes beyond h_max. (h_q è un byte senza segno, uint8, con valori 0–127: mai negativo per la ReLU. 127 e non 255 è una scelta, non un obbligo: stessa scala simmetrica dei pesi. Anche con 255 il prodotto starebbe in 16 bit, 127 × 255 = 32,385 < 32,767, e avremmo il doppio della risoluzione, ma non serviva.)
 
 **M0 and shift.** 0.0488 is not an integer, so we write it as a fraction with a power of two at the bottom: M ≈ M0 / 2²², with M0 = 204,643. Dividing by 2²² just shifts the bits 22 places to the right, so the Z80 computes h_q = (acc1 · M0 + 2²¹) >> 22. (2²¹ è metà di 2²²: serve ad arrotondare invece di troncare. Errore relativo su M: circa 2 su un milione.) Why 22? A bigger shift gives a bigger M0, so more precision, but acc1 · M0 must fit in 32 bits, below 2³¹, about 2.1 billion. The largest acc1 possible is 6,965, when every pixel with a positive weight is lit: 6,965 × 204,643 is about 1.4 billion, so it fits. With 23 it would be 2.9 billion, an overflow. So 22 is the largest safe shift, and Python picks it automatically. (Uno dei 105 test case è proprio l'immagine che porta un neurone a 6,965.)
 
@@ -58,17 +64,35 @@ The idea is always the same: every real number r is written as a scale times an 
 ```
 W1q = round(W1 / s1)           s1  = max|W1| / 127 = 0.0101    int8
 b1q = round(b1 / s1)                                           int32
-h_q = min(127, (acc1·M0 + 2²¹) >> 22)     M = s1/s_h ≈ M0 / 2²²
+h_q = min(127, (acc1·M0 + 2²¹) >> 22)     M = s1/s_h ≈ M0 / 2²² int8
 W2q = round(W2 / s2)           s2  = max|W2| / 127 = 0.0111    int8
 b2q = round(b2 / (s2·s_h))     s_h = h_max / 127   = 0.207     int32
 digit = argmax(acc2)
 ```
+**Summary: the two networks side by side**
+
+| Step | Float network (training, PyTorch) | Integer network (Z80) | Link between them |
+|---|---|---|---|
+| Input | x ∈ {0,1}^784 | x ∈ {0,1}^784, the same | scale 1 |
+| Layer 1 weights | W1, float32 | W1q = round(W1 / s1), int8 | W1 ≈ s1 · W1q |
+| Layer 1 bias | b1, float32 | b1q = round(b1 / s1), int32 | b1 ≈ s1 · b1q |
+| Layer 1 sum | acc1 = W1·x + b1 | acc1q = W1q·x + b1q, int32 | acc1 ≈ s1 · acc1q |
+| ReLU | h = ReLU(acc1) | ReLU(acc1q) = max(acc1q, 0) | same sign, because s1 > 0 |
+| Rescale | (none) | h_q = min(127, (ReLU(acc1q) · M0 + 2²¹) >> 22), uint8 | h ≈ s_h · h_q, with M = s1 / s_h ≈ M0 / 2²² |
+| Layer 2 weights | W2, float32 | W2q = round(W2 / s2), int8 | W2 ≈ s2 · W2q |
+| Layer 2 bias | b2, float32 | b2q = round(b2 / (s2 · s_h)), int32 | b2 ≈ s2 · s_h · b2q |
+| Layer 2 sum | acc2 = W2·h + b2 | acc2q = W2q·h_q + b2q, int32 | acc2 ≈ s2 · s_h · acc2q |
+| Output | digit = argmax(acc2) | digit = argmax(acc2q) | same winner, because s2 · s_h > 0 |
+
+Scales: s1 = max|W1| / 127 = 0.0101, s2 = max|W2| / 127 = 0.0111, s_h = h_max / 127 = 0.207, M0 = 204,643, shift = 22.
+
+(Regola unica: ogni intero è il valore reale diviso per la sua scala. Il suffisso q indica la versione intera; nel codice e nei test vector acc1q e acc2q si chiamano semplicemente acc1 e acc2.)
 
 ## 2. Inference engine (about 2 min)
 
 [Point at the board: the EEPROM and the RAM chip]
 
-Now, how does the Z80 run this? It has no operating system, so no Python. We wrote the engine in C and compiled it for the Z80 with z88dk. The firmware is about 4 KB and sits in this ROM. The weights are not in the ROM: the laptop sends them into this RAM when the board starts, so retraining does not mean reprogramming the chip.
+Now, how does the Z80 run this? It has no operating system, and the 32KB of ROM and RAM can't fit the intepreters for python or pytorch. We wrote the engine in C and compiled it for the Z80 with z88dk, the z80 developer kit for C and assembly. The firmware is about 4 KB and sits in this ROM. The weights are not in the ROM: the laptop sends them into this RAM when the board starts (but federico will explain that later), so retraining does not mean reprogramming the chip.
 
 [Whiteboard: 1. add  2. rescale  3. multiply-add, argmax]
 
@@ -80,7 +104,7 @@ Two: it rescales the 32 results with the multiply-and-shift I just showed you.
 
 Three: it computes the ten output scores. Here we really need multiplications, 320 of them. The compiler turns each one into a call to a small routine that multiplies with shifts and additions, like long multiplication on paper. It is slow, but these are about 350 multiplications against 25,000 pixel checks, so we accepted it. The answer is just the output with the highest score.
 
-How do we know it is correct? We wrote the same integer network in Python and compared. On 105 test cases, in the emulator and on this board, the Z80 gives exactly the same results, not just the final digit but every value in between.
+How do we know it is correct? We wrote the same integer network in Python and compared. On 105 test cases, in the emulator (and on this board), the Z80 gives exactly the same results, not just the final digit but every value in between.
 
 One digit takes about 4.6 million clock cycles. On this board, at 3.69 MHz, that is about a second and a quarter.
 
@@ -91,7 +115,9 @@ One digit takes about 4.6 million clock cycles. On this board, at 3.69 MHz, that
 - **Why one scale per layer, not one per neuron?** Simpler: a single M0 and shift for the whole layer, instead of 32. The loss is already only 0.05 points.
 - **Why not quantization-aware training?** Quantizing after training lost only 0.05 points, so it was not needed.
 - **Did binarization cost accuracy?** We trained on binarized images from the start, so the 96.01% already includes it.
-- **What if a hidden value goes above 127?** It is capped at 127. That only happens for an image that produces a larger hidden value than any training image.
+- **Why quantize the hidden values?** Not for memory (only 32 of them), but for speed: 8-bit × 8-bit products fit in 16 bits.
+- **Why calibrate s_h on data?** The range of the hidden values depends on the input, so it cannot be read from the model. The theoretical maximum (about 70.4) is never reached by real digits and would make the steps 2.7 times coarser.
+- **What if a hidden value goes above 127?** It is capped at 127. That only happens for an image that produces a larger hidden value than any training image; on the 10,000 test images it never happens.
 - **How many test images change answer?** 0.33%: 33 of the 10,000.
 - **Why are biases 32-bit?** They are added to 32-bit sums, in the units of those sums. It costs 168 bytes in total.
 - **Why 16-bit multiplications in layer 2 and 32-bit in the rescaling?** An 8-bit weight times a value from 0 to 127 fits in 16 bits; acc1 · M0 needs 32.
