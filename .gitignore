@@ -39,3 +39,7 @@ venv/
 
 # hardware
 !hardware/test_T.bin
+
+# internal docs
+docs/presentation_script.md
+docs/hardware_notes.md
