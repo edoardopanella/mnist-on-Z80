@@ -22,9 +22,9 @@ And the accuracy barely moved: 96.01% for the float network, 95.96% for the inte
 
 ## 2. Inference engine (about 2 min)
 
-[Slide: laptop → serial → Z80, ROM 8 KB, RAM 32 KB]
+[Slide: laptop → serial → Z80, ROM 32 KB, RAM 32 KB]
 
-Now, how does the Z80 run this? It has no operating system, so no Python. We wrote the engine in C and compiled it for the Z80 with z88dk. The firmware is about 4 KB and sits in the ROM. The weights do not fit there, so the laptop sends them into RAM when the board starts. As a bonus, retraining does not mean reprogramming the chip.
+Now, how does the Z80 run this? It has no operating system, so no Python. We wrote the engine in C and compiled it for the Z80 with z88dk. The firmware is about 4 KB and sits in the ROM. The weights are not in the ROM: the laptop sends them into RAM when the board starts, so retraining does not mean reprogramming the chip.
 
 [Slide: the three steps]
 

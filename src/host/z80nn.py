@@ -46,6 +46,11 @@ class Z80NN:
         elif target == "board":
             import serial
             self.port = serial.Serial(where, 57600, rtscts=True, timeout=5)   # 3.6864 MHz clock / 64 (ACIA)
+            # Stray bytes from power-on would turn the first command into ERR CMD:
+            # an empty line flushes them, and its ERR CMD reply is discarded.
+            self.port.reset_input_buffer()
+            self.port.write(b"\n")
+            self.port.readline()
 
         else:
             raise ValueError("target must be 'local', 'emu' or 'board'")
