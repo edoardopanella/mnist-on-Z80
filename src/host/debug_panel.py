@@ -53,14 +53,14 @@ for _kind, _rgb in RGB.items():
 LIVE_MS = 50                            # live refresh period
 FADE = 0.8                              # per refresh, so 0.1 after 0.5 s
 SHOWN = 0.25                            # a byte stays coloured while age > SHOWN
-BOARD_HZ = 7_372_800                    # the board's crystal
+BOARD_HZ = 3_686_400                    # the board's oscillator
 IMG_LABEL_W = 44                        # image view: room for the row addresses
 IMG_LIT, IMG_DARK, IMG_GRID = (240, 240, 240), (28, 28, 28), (60, 60, 60)
 IMG_POS, IMG_NEG = (255, 150, 40), (70, 150, 255)     # signed bytes: positive orange, negative blue
 HEX_ROW = 16                            # bytes per row of the hex view
 GREY = "#808080"                        # captions and other secondary text
-SPEEDS = [("100 kHz", 100_000), ("1 MHz", 1_000_000), ("3.5 MHz", 3_500_000),
-          ("7.37 MHz (board)", BOARD_HZ), ("max", 0)]
+SPEEDS = [("100 kHz", 100_000), ("1 MHz", 1_000_000),
+          ("3.69 MHz (board)", BOARD_HZ), ("max", 0)]
 REG_ROWS = [("AF", "af"), ("BC", "bc"), ("DE", "de"), ("HL", "hl"),
             ("IX", "ix"), ("IY", "iy"), ("SP", "sp"), ("PC", "pc"),
             ("AF'", "af2"), ("BC'", "bc2"), ("DE'", "de2"), ("HL'", "hl2")]
@@ -306,7 +306,7 @@ class DebugPanel(tk.Frame):
         if self.live is not None:
             clock = tk.LabelFrame(self, text="Clock")
             clock.grid(row=2, column=1, sticky="nsew", pady=(6, 0))
-            self._caption(clock, "Clock speed of the emulated Z80 (the board runs at 7.37 MHz). "
+            self._caption(clock, "Clock speed of the emulated Z80 (the board runs at 3.69 MHz). "
                                  "Slow it down to watch each neuron.").pack(fill="x", padx=4)
             run = tk.Frame(clock)
             run.pack(fill="x", padx=4, pady=(2, 0))

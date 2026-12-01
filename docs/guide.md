@@ -82,7 +82,7 @@ Errors (`ERR CMD`, `ERR HEX`, `ERR LEN`, `ERR OFS`, `ERR LONG`) leave the firmwa
 | Build | Command | Output | Characters travel through |
 | --- | --- | --- | --- |
 | Emulator | `make emu` | `build/emu.bin` | The console of `z88dk-ticks` (its stdin/stdout). Uses `fgetc_cons()`, which does not echo the input back. |
-| Board | `make rom` | `build/board.rom` | The board's MC6850 ACIA at ports `0x80`/`0x81`, polled with interrupts off. 115,200 baud with the 7.3728 MHz crystal. |
+| Board | `make rom` | `build/board.rom` | The board's MC6850 ACIA at ports `0x80`/`0x81`, polled with interrupts off. 57,600 baud with the 3.6864 MHz oscillator. |
 
 Board memory map: code in ROM from `0x0000` (about 3.9 KB); weights, buffers and `stack_copy` in RAM from `0x8000` to about `0xEA97`; stack below `0xFFFF`. The `.map` files in `build/` have the exact addresses (`docs/spec.md` §5.4).
 
@@ -93,7 +93,7 @@ Board memory map: code in ROM from `0x0000` (about 3.9 KB); weights, buffers and
 | `target` | `where` | What it does |
 | --- | --- | --- |
 | `emu` | a Z80 program (`build/emu.bin` or `build/board.rom`) | Starts `z88dk-ticks` on it with `-counter`, because ticks otherwise stops after about 10 classifications. Its stdout is a pseudo-terminal (see below). |
-| `board` | a serial port, e.g. `/dev/tty.usbserial-XXXX` | Opens it at 115,200 baud, 8N1, RTS/CTS flow control |
+| `board` | a serial port, e.g. `/dev/tty.usbserial-XXXX` | Opens it at 57,600 baud, 8N1, RTS/CTS flow control |
 | `local` | a program on the laptop | Runs it and talks to it through stdin/stdout (none is built by this repo) |
 
 ### Testing the EEPROM image before writing it
@@ -125,7 +125,7 @@ The emulator runs the same `build/board.rom` that goes on the EEPROM. To run the
 
 ### On the board
 
-`build/board.rom` is meant for the EEPROM of Grant Searle's breadboard Z80 (7.3728 MHz, MC6850 ACIA at 115,200 baud).
+`build/board.rom` is meant for the EEPROM of Grant Searle's breadboard Z80 (3.6864 MHz, MC6850 ACIA at 57,600 baud).
 
 ```bash
 make rom                  # -> build/board.rom
@@ -174,7 +174,7 @@ The UI is meant to explain what happens inside the machine: every part has a sho
 
 In the live view (emulator, debug panel) a slow clock makes one digit take seconds. **Stop** ends it: the Z80 finishes that inference at full speed, its answer is dropped, and the clock goes back to the one you chose. Pressing **Recognize** (or Enter) while the Z80 works does the same, then runs the new drawing; **Clear** (or Esc) also stops it.
 
-One classification costs about 4.6 million Z80 clock cycles (4.1 to 5.5 million on 100 MNIST test digits): instant on the emulator, about 0.6 s at the 7.3728 MHz of the board it is intended for. Over the board's serial line the weight upload takes at least 7 s: its 54 KB of hex text need about 5 s at 115,200 baud, and the Z80 spends about 53 million clock cycles (7 s) decoding and storing them, partly while they arrive. The Z80 works in a background thread, so the window stays responsive meanwhile.
+One classification costs about 4.6 million Z80 clock cycles (4.1 to 5.5 million on 100 MNIST test digits): instant on the emulator, about 1.25 s at the 3.6864 MHz of the board it is intended for. Over the board's serial line the weight upload takes at least 14 s: its 54 KB of hex text need about 9 s at 57,600 baud, and the Z80 spends about 53 million clock cycles (14 s) decoding and storing them, partly while they arrive. The Z80 works in a background thread, so the window stays responsive meanwhile.
 
 ### The network view
 
@@ -210,13 +210,13 @@ With the panel, the window has a DeZog-style view on the right. Images go with `
 | Call stack | PC, then the return addresses found through SDCC's IX frame chain (`_cmd_infer+0xB4`, `_main+0xE3`). |
 | Stack | Words from SP, with code addresses named; frame return addresses in blue. It scrolls, and keeps its place while the view refreshes. |
 | Memory | A window anywhere in the 64 KB. **Go to** a variable, SP or PC, or type an **Address** (hex, Enter); scroll with the wheel, PgUp/PgDn or the scroll bar (the bar is the whole 64 KB). Only the rows shown are read, so it is also meant for the board's serial line. **View**: *Hex*, 16 × 16 bytes and ASCII, each byte coloured by its access; or *Image 28×28*, 28 pixels per row like the MNIST frame, with a thin ring in the access colour. **Pixel** *1 byte* shows `x` (0/1: white = 1); other bytes are drawn as signed, + orange and − blue, so at `weights` each 28×28 is one hidden neuron's `W1q` row (PgDn: the next neuron). *1 bit* shows `buf`, the packed image the laptop sent. Go to picks the right one for `x` and `buf`. It opens on `x` as an image. Hover the image for the address (at `weights`: which neuron and pixel the weight belongs to). In snapshot mode the first 3 bytes of `buf` hold the arguments of the panel's own last `M` command. **Refresh** reads it again. |
-| Clock (live only) | The emulated clock: 100 kHz, 1 MHz, 3.5 MHz, 7.37 MHz (the board's), or max; **Pause** stops the Z80 between two instructions. Under it, the T-states of the current digit (from 0 at each Recognize), what they would take on the board, and the measured MHz (`idle` while the Z80 waits). A digit in the panel costs about 7 million T-states: besides the network, `D` decodes the image and sends back every intermediate value in decimal. |
+| Clock (live only) | The emulated clock: 100 kHz, 1 MHz, 3.69 MHz (the board's), or max; **Pause** stops the Z80 between two instructions. Under it, the T-states of the current digit (from 0 at each Recognize), what they would take on the board, and the measured MHz (`idle` while the Z80 waits). A digit in the panel costs about 7 million T-states: besides the network, `D` decodes the image and sends back every intermediate value in decimal. |
 
 **Live mode.** `make ticks-viz` copies z88dk's `src/ticks` into `build/ticks-viz`, applies `src/tools/ticks-viz.patch` and builds it there; the installed z88dk is not changed. The patch adds one option, `-shm <file>`: ticks keeps the emulated RAM in that file and marks there every access (bits read, write, prog, set in `get_memory()`/`put_memory()`), and publishes the registers and T-states about 100 times per emulated second. It also sleeps to match the clock the panel asks for, waits while paused, and exits at end of input when it runs `build/board.rom` (section 3). `LiveSource` (`src/host/z80debug.py`) maps the same file; the panel shows the accesses fading out in about half a second, like DeZog. Without `-shm` the patched ticks behaves like the original. The weights always go up at full speed; the clock applies from the first digit. The patch is made for the z88dk sources installed here: if a newer z88dk no longer accepts it, `make ticks-viz` fails and the demo falls back to snapshots.
 
 **The ticks patch.** `src/tools/ticks-viz.patch` adds `viz.h` and `viz.c` to z88dk's `src/ticks`, and short hooks to `memory.c` (access bits), `ticks.c` (publishing, clock and pause in the CPU loop), `ticks_main.c` (the `-shm` option), `hook_console.c` (publishing before a blocking read, the console's and the ACIA's), `acia.c` (exit when the ACIA's data read finds the end of input) and its `Makefile`. The shared file is 131,136 bytes: a 64-byte header (magic, a sequence counter, clock, pause, T-states, registers), the 64 KB of RAM, then 64 KB of access bits. Its exact layout and rules are in `docs/spec.md` §5.6.
 
-**Snapshot mode.** Snapshots are: registers and stack as they were when `nn_infer` returned (the firmware copies the stack into `stack_copy`, because `G` and `M` reuse that area), memory as it is when read. The firmware cannot see its own bus, so the bar shows only writes, as the bytes that changed since the previous snapshot (variables, stack and memory window; the weights are not compared). Over the board's serial line one refresh is about 2 KB, a fraction of a second at 115,200 baud.
+**Snapshot mode.** Snapshots are: registers and stack as they were when `nn_infer` returned (the firmware copies the stack into `stack_copy`, because `G` and `M` reuse that area), memory as it is when read. The firmware cannot see its own bus, so the bar shows only writes, as the bytes that changed since the previous snapshot (variables, stack and memory window; the weights are not compared). Over the board's serial line one refresh is about 2 KB, a fraction of a second at 57,600 baud.
 
 ## 5. Debugging with DeZog
 

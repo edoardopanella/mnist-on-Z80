@@ -13,7 +13,7 @@ Handwritten digit recognition on an 8-bit Z80 processor. You draw a digit on the
 | Integer (Python reference, and the Z80) | 95.96% |
 | Float and integer give the same digit | 99.67% |
 
-One classification takes about 4.6 million Z80 clock cycles (4.1 to 5.5 million on 100 MNIST test digits): about 0.6 s at 7.3728 MHz, the clock of the board the firmware is meant for.
+One classification takes about 4.6 million Z80 clock cycles (4.1 to 5.5 million on 100 MNIST test digits): about 1.25 s at 3.6864 MHz, the clock of the board the firmware is meant for.
 
 Federico Scaffidi Muta, Edoardo Panella. Software Engineering (20875) project, Bocconi University, Fall 2026.
 
@@ -129,7 +129,7 @@ Float/int agreement:  99.67%
 
 ## Running on the board
 
-The board build is intended for Grant Searle's breadboard Z80: a Z80 at 7.3728 MHz, code in an EEPROM from `0x0000`, RAM from `0x8000`, and an MC6850 ACIA serial port at 115,200 baud.
+The board build is intended for Grant Searle's breadboard Z80: a Z80 at 3.6864 MHz, code in an EEPROM from `0x0000`, RAM from `0x8000`, and an MC6850 ACIA serial port at 57,600 baud.
 
 1. Build the EEPROM image: `make rom` writes `build/board.rom`.
 2. Write it to the EEPROM, for example `minipro -p <chip> -w build/board.rom -s` (`-s` accepts a file smaller than the chip).

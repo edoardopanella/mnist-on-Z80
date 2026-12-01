@@ -360,7 +360,7 @@ The firmware is an endless loop: read one line, execute the command, reply with 
 
 **Errors**: `ERR CMD` (unknown command), `ERR HEX` (invalid hex digit), `ERR LEN` (wrong number of digits), `ERR OFS` (offset out of range), `ERR LONG` (line too long). After an error the firmware keeps running.
 
-**Serial line (board)**: MC6850 ACIA, control register `0x16`: clock ÷ 64, 8N1, RTS low, no interrupts. With Searle's 7.3728 MHz crystal that is 115,200 baud. The host opens the port with RTS/CTS flow control. In the emulator, `z88dk-ticks` emulates the same ACIA on its stdin/stdout; it never flushes that output, so the host gives ticks a pseudo-terminal as stdout (on a terminal the C library flushes at every `\n`).
+**Serial line (board)**: MC6850 ACIA, control register `0x16`: clock ÷ 64, 8N1, RTS low, no interrupts. With our board's 3.6864 MHz oscillator that is 57,600 baud. The host opens the port with RTS/CTS flow control. In the emulator, `z88dk-ticks` emulates the same ACIA on its stdin/stdout; it never flushes that output, so the host gives ticks a pseudo-terminal as stdout (on a terminal the C library flushes at every `\n`).
 
 **Input without echo**: the emulator build reads with `fgetc_cons()`, which does not echo (unlike `getchar()`); the board build reads the ACIA data register directly.
 
